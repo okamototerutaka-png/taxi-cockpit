@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cockpit Slim Test</title>
+<style>
+:root{--bg:#0f141b;--panel:#18202c;--line:#2b384b;--txt:#eef3f9;--mut:#8ea0b8;--acc:#2563eb;--ok:#16a34a;--warn:#d97706}
+body.stealth{--bg:#000;--panel:#090909;--line:#1e1e1e;--txt:#b8c0cc;--mut:#606875}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden}
+button,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px;cursor:pointer;touch-action:manipulation}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.app{display:grid;grid-template-columns:1fr 68px;height:100%}
+.main{display:flex;flex-direction:column;gap:8px;padding:8px;min-height:0;overflow:auto}
+.top{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:stretch}
+.kbd-safe{min-width:52px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:10px;color:var(--mut);font-size:11px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:8px}
+.label{font-size:11px;color:var(--mut);margin-bottom:4px}
+textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px;resize:none}
+.biz-bar{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;width:100%}
+.spacer{flex:1;min-height:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.hero{padding:16px;font-size:18px;font-weight:700}
+.rail{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:8px 6px;border-left:1px solid var(--line);background:var(--bg)}
+.rail button{padding:10px 4px;font-size:11px}
+.view{display:none;flex-direction:column;gap:8px;height:100%}
+.view.active{display:flex}
+.row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;font-size:13px}
+.sheet-bg{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:20}
+.sheet-bg.open{display:flex}
+.sheet{width:100%;max-width:520px;margin:0 auto;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px;display:flex;flex-direction:column;gap:8px}
+.amt{font-size:28px;font-weight:700;text-align:right;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.keys button{padding:14px;font-size:18px;font-weight:600}
+.modal-bg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:16px;z-index:30}
+.modal-bg.open{display:flex}
+.modal{width:100%;max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="main">
+    <section id="v-home" class="view active">
+      <div class="top">
+        <button id="b-trunk" onclick="toggleFlag('trunk')">トランク</button>
+        <button id="b-note" onclick="toggleFlag('note')">手帳</button>
+        <button id="b-stealth" onclick="toggleStealth()">省エネ</button>
+        <button class="kbd-safe" onclick="dismissKbd()" title="キーボード収納">▼ 逃</button>
+      </div>
+
+      <div class="card">
+        <div class="label">乗車中メモ（4行）</div>
+        <textarea id="rideMemo" rows="4" placeholder="乗車中メモ"></textarea>
+      </div>
+
+      <div class="card">
+        <div class="label">業務メモ（タップで展開）</div>
+        <button id="bizPreview" class="biz-bar" onclick="openBiz()">タップして入力</button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="grid2">
+        <button id="b-airport-home" onclick="toggleAirport()">✈️ 空港定額</button>
+        <button onclick="openSheet('return_highway')">🛣️ 復路高速</button>
+      </div>
+
+      <button id="b-trip" class="hero" onclick="toggleTrip()">実車（手上げ）</button>
+      <div id="kindRow" class="grid4"></div>
+    </section>
+
+    <section id="v-rest" class="view">
+      <div class="card">
+        <div class="label">休憩</div>
+        <button id="b-rest" class="hero" onclick="toggleRest()">休憩開始</button>
+        <div id="restList"></div>
+      </div>
+    </section>
+
+    <section id="v-hist" class="view">
+      <div class="card">
+        <div class="label">履歴（売上 / 復路高速 別枠）</div>
+        <div id="histList"></div>
+      </div>
+    </section>
+
+    <section id="v-ana" class="view">
+      <div class="card">
+        <div class="label">分析・乗車区分バランス</div>
+        <div id="anaBox"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="rail" aria-label="ナビ">
+    <button data-v="home" class="on" onclick="setTab('home')">ホーム</button>
+    <button data-v="rest" onclick="setTab('rest')">休憩</button>
+    <button data-v="hist" onclick="setTab('hist')">履歴</button>
+    <button data-v="ana" onclick="setTab('ana')">分析</button>
+  </nav>
+</div>
+
+<div id="sheetBg" class="sheet-bg" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet">
+    <div style="display:flex;gap:6px;align-items:center">
+      <strong id="sheetTitle" style="flex:1">運賃入力</strong>
+      <span id="sheetFlags" style="display:flex;gap:6px">
+        <button id="b-rain" onclick="toggleFlag('rain')">☔ 雨</button>
+        <button id="b-airport-sheet" onclick="toggleAirport()">✈️</button>
+      </span>
+      <button onclick="togglePad()">電卓/電話</button>
+    </div>
+    <div id="amt" class="amt">0</div>
+    <div id="keys" class="keys"></div>
+    <div class="grid2">
+      <button onclick="closeSheet()">取消</button>
+      <button class="ok" onclick="commitSheet()">確定</button>
+    </div>
+  </div>
+</div>
+
+<div id="bizBg" class="modal-bg" onclick="if(event.target===this)closeBiz()">
+  <div class="modal">
+    <div class="label">業務メモ</div>
+    <textarea id="bizText" rows="5"></textarea>
+    <button onclick="addOfficeLine()">+ 営業所有線</button>
+    <div class="grid2">
+      <button onclick="closeBiz()">閉じる</button>
+      <button class="ok" onclick="saveBiz()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KINDS = ['アプリ', '無線', '手上げ', '乗り場'];
+const PADS = {
+  calc: [['7','8','9'],['4','5','6'],['1','2','3'],['00','0','BS']],
+  tel:  [['1','2','3'],['4','5','6'],['7','8','9'],['00','0','BS']]
+};
+const state = {
+  tab: 'home', kind: '手上げ', onTrip: false, restStart: null,
+  trunk: false, note: false, stealth: false, rain: false, isAirport: false,
+  pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
+  trips: [], returnHighways: [], rests: []
+};
+
+const $ = id => document.getElementById(id);
+const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
+
+function dismissKbd(){ if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+function toggleStealth(){ state.stealth = !state.stealth; document.body.classList.toggle('stealth', state.stealth); $('b-stealth').classList.toggle('on', state.stealth); }
+function toggleFlag(k){ state[k] = !state[k]; syncFlags(); }
+function toggleAirport(){ state.isAirport = !state.isAirport; syncFlags(); }
+function syncFlags(){
+  for (const id of ['trunk','note','rain']) $(`b-${id}`)?.classList.toggle('on', state[id]);
+  for (const id of ['b-airport-home','b-airport-sheet']) $(id)?.classList.toggle('on', state.isAirport);
+}
+
+function setTab(v){
+  state.tab = v;
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'v-' + v));
+  document.querySelectorAll('.rail button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'hist') renderHist();
+  if (v === 'ana') renderAna();
+  if (v === 'rest') renderRest();
+}
+
+function renderKinds(){
+  $('kindRow').innerHTML = KINDS.map(k =>
+    `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds()">${k}</button>`
+  ).join('');
+}
+
+function toggleTrip(){
+  if (!state.onTrip){ state.onTrip = true; syncTripBtn(); return; }
+  openSheet('trip');
+}
+function syncTripBtn(){
+  const b = $('b-trip');
+  b.textContent = state.onTrip ? `降車（${state.kind}）` : `実車（${state.kind}）`;
+  b.classList.toggle('ok', state.onTrip);
+}
+
+function openSheet(mode){
+  state.mode = mode; state.amt = '';
+  $('sheetTitle').textContent = mode === 'return_highway' ? '🛣️ 復路高速・料金' : `降車運賃（${state.kind}）`;
+  $('sheetFlags').style.display = mode === 'return_highway' ? 'none' : 'flex';
+  renderPad(); syncAmt(); syncFlags();
+  $('sheetBg').classList.add('open');
+}
+function closeSheet(){ $('sheetBg').classList.remove('open'); }
+function togglePad(){ state.pad = state.pad === 'calc' ? 'tel' : 'calc'; renderPad(); }
+function renderPad(){
+  $('keys').innerHTML = PADS[state.pad].flat().map(k =>
+    `<button onclick="pressKey('${k}')">${k === 'BS' ? '⌫' : k}</button>`
+  ).join('');
+}
+function pressKey(k){
+  if (k === 'BS') state.amt = state.amt.slice(0, -1);
+  else if (state.amt.length < 7) state.amt = (state.amt + k).replace(/^0+(?=\d)/, '');
+  syncAmt();
+}
+function syncAmt(){ $('amt').textContent = yen(state.amt || 0); }
+
+function commitSheet(){
+  const amount = Number(state.amt || 0);
+  const item = { id: Date.now(), at: new Date().toTimeString().slice(0,5), amount };
+  if (state.mode === 'return_highway'){
+    state.returnHighways.unshift(item);
+  } else {
+    state.trips.unshift({ ...item, kind: state.kind, rain: state.rain, isAirport: state.isAirport });
+    state.onTrip = false; state.rain = false; state.isAirport = false;
+    syncTripBtn();
+  }
+  closeSheet();
+}
+
+function openBiz(){ $('bizText').value = state.bizMemo; $('bizBg').classList.add('open'); }
+function closeBiz(){ $('bizBg').classList.remove('open'); }
+function addOfficeLine(){
+  const t = $('bizText');
+  t.value = (t.value ? t.value + '\n' : '') + '営業所有線';
+}
+function saveBiz(){
+  state.bizMemo = $('bizText').value.trim();
+  $('bizPreview').textContent = state.bizMemo.split('\n')[0] || 'タップして入力';
+  closeBiz();
+}
+
+function toggleRest(){
+  if (!state.restStart){ state.restStart = Date.now(); $('b-rest').textContent = '休憩終了'; $('b-rest').classList.add('on'); return; }
+  const mins = Math.max(1, Math.round((Date.now() - state.restStart) / 60000));
+  state.rests.unshift({ at: new Date().toTimeString().slice(0,5), mins });
+  state.restStart = null; $('b-rest').textContent = '休憩開始'; $('b-rest').classList.remove('on');
+  renderRest();
+}
+function renderRest(){
+  $('restList').innerHTML = state.rests.map(r =>
+    `<div class="row"><span>${r.at} 休憩</span><strong>${r.mins}分${r.mins>=11?' (対象)':''}</strong></div>`
+  ).join('') || '<div class="row">記録なし</div>';
+}
+
+function renderHist(){
+  const rows = [
+    ...state.trips.map(t => `<div class="row"><span>${t.at} ${t.kind}${t.isAirport?' ✈️':''}${t.rain?' ☔':''}</span><strong>${yen(t.amount)}</strong></div>`),
+    ...state.returnHighways.map(h => `<div class="row"><span>${h.at} 🛣️ 復路高速</span><strong>${yen(h.amount)}</strong></div>`)
+  ];
+  $('histList').innerHTML = rows.join('') || '<div class="row">記録なし</div>';
+}
+
+function renderAna(){
+  const sales = state.trips.reduce((s,t)=>s+t.amount, 0);
+  const hw = state.returnHighways.reduce((s,h)=>s+h.amount, 0);
+  const airports = state.trips.filter(t=>t.isAirport).length;
+  const counts = KINDS.map(k => `${k}:${state.trips.filter(t=>t.kind===k).length}`).join(' / ');
+  $('anaBox').innerHTML = `
+    <div class="row"><span>売上（${state.trips.length}件）</span><strong>${yen(sales)}</strong></div>
+    <div class="row"><span>復路高速（${state.returnHighways.length}件・別枠）</span><strong>${yen(hw)}</strong></div>
+    <div class="row"><span>空港利用</span><strong>${airports}件</strong></div>
+    <div class="row"><span>乗車区分バランス</span><span>${counts}</span></div>
+  `;
+}
+
+renderKinds(); syncTripBtn(); syncFlags();
+</script>
+</body>
+</html>
