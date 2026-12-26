@@ -101,6 +101,12 @@
 </div>
 
 <script src="./js/storage.js"></script>
-<script src="./js/app.js"></script>
+<script src="./js/app.js"></script><!-- 省エネモード用オーバーレイ -->
+<div id="stealthOverlay" class="stealth-overlay" hidden onclick="toggleStealth(false)">
+  <div id="stealthClock" class="stealth-clock">--:--</div>
+  <div id="stealthTripBadge" class="stealth-badge" hidden>実車中</div>
+  <div class="stealth-hint">タップで解除</div>
+</div>
+
 </body>
 </html>
