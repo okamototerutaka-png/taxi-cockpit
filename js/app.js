@@ -18,7 +18,34 @@
   const saveData = () => window.CockpitStorage.save(state);
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
-  function toggleStealth(){ state.stealth = !state.stealth; document.body.classList.toggle('stealth', state.stealth); $('b-stealth').classList.toggle('on', state.stealth); }
+    let stealthTimer = null;
+
+  function updateStealthOverlay() {
+    const clockEl = $('stealthClock');
+    const badgeEl = $('stealthTripBadge');
+    if (!clockEl || !badgeEl) return;
+
+    clockEl.textContent = new Date().toTimeString().slice(0, 5);
+    badgeEl.hidden = !state.onTrip;
+  }
+
+  function toggleStealth(force) {
+    state.stealth = typeof force === 'boolean' ? force : !state.stealth;
+    const overlay = $('stealthOverlay');
+    const btn = $('b-stealth');
+
+    if (btn) btn.classList.toggle('on', state.stealth);
+    if (overlay) overlay.hidden = !state.stealth;
+
+    if (state.stealth) {
+      updateStealthOverlay();
+      stealthTimer = setInterval(updateStealthOverlay, 1000);
+    } else if (stealthTimer) {
+      clearInterval(stealthTimer);
+      stealthTimer = null;
+    }
+  }
+
   function toggleFlag(k){ state[k] = !state[k]; syncFlags(); }
   function toggleAirport(){ state.isAirport = !state.isAirport; syncFlags(); }
   function syncFlags(){
