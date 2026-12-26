@@ -6,7 +6,13 @@
   <title>Cockpit Slim Test</title>
   <link rel="stylesheet" href="./css/cockpit.css">
 </head>
-<body>
+<body><!-- 起動画面（業務開始ゲート） -->
+<div id="startScreen" class="start-screen">
+  <div class="start-title">TAXI COCKPIT</div>
+  <div id="startStatus" class="start-status">業務を開始して1日の記録を始めます</div>
+  <button id="b-shift-start" class="hero start-btn" onclick="startShift()">業務開始</button>
+</div>
+
 <div class="app">
   <main class="main">
     <section id="v-home" class="view active">
@@ -16,6 +22,10 @@
         <button id="b-stealth" onclick="toggleStealth()">省エネ</button>
         <button class="kbd-safe" onclick="dismissKbd()" title="キーボード収納">▼ 逃</button>
       </div>
+<div class="shift-bar">
+  <span id="shiftInfo" class="shift-info">未開始</span>
+  <button id="b-shift-end" class="shift-end-btn" onclick="endShift()">業務終了</button>
+</div>
 
       <div class="card">
         <div class="label">乗車中メモ（4行）</div>
