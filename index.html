@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Cockpit Slim Test</title>
+  <link rel="stylesheet" href="./css/cockpit.css">
+</head>
+<body>
+<div class="app">
+  <main class="main">
+    <section id="v-home" class="view active">
+      <div class="top">
+        <button id="b-trunk" onclick="toggleFlag('trunk')">トランク</button>
+        <button id="b-note" onclick="toggleFlag('note')">手帳</button>
+        <button id="b-stealth" onclick="toggleStealth()">省エネ</button>
+        <button class="kbd-safe" onclick="dismissKbd()" title="キーボード収納">▼ 逃</button>
+      </div>
+
+      <div class="card">
+        <div class="label">乗車中メモ（4行）</div>
+        <textarea id="rideMemo" rows="4" placeholder="乗車中メモ"></textarea>
+      </div>
+
+      <div class="card">
+        <div class="label">業務メモ（タップで展開）</div>
+        <button id="bizPreview" class="biz-bar" onclick="openBiz()">タップして入力</button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="grid2">
+        <button id="b-airport-home" onclick="toggleAirport()">✈️ 空港定額</button>
+        <button onclick="openSheet('return_highway')">🛣️ 復路高速</button>
+      </div>
+
+      <button id="b-trip" class="hero" onclick="toggleTrip()">実車（手上げ）</button>
+      <div id="kindRow" class="grid4"></div>
+    </section>
+
+    <section id="v-rest" class="view">
+      <div class="card">
+        <div class="label">休憩</div>
+        <button id="b-rest" class="hero" onclick="toggleRest()">休憩開始</button>
+        <div id="restList"></div>
+      </div>
+    </section>
+
+    <section id="v-hist" class="view">
+      <div class="card">
+        <div class="label">履歴（売上 / 復路高速 別枠）</div>
+        <div id="histList"></div>
+      </div>
+    </section>
+
+    <section id="v-ana" class="view">
+      <div class="card">
+        <div class="label">分析・乗車区分バランス</div>
+        <div id="anaBox"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="rail" aria-label="ナビ">
+    <button data-v="home" class="on" onclick="setTab('home')">ホーム</button>
+    <button data-v="rest" onclick="setTab('rest')">休憩</button>
+    <button data-v="hist" onclick="setTab('hist')">履歴</button>
+    <button data-v="ana" onclick="setTab('ana')">分析</button>
+  </nav>
+</div>
+
+<div id="sheetBg" class="sheet-bg" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet">
+    <div style="display:flex;gap:6px;align-items:center">
+      <strong id="sheetTitle" style="flex:1">運賃入力</strong>
+      <span id="sheetFlags" style="display:flex;gap:6px">
+        <button id="b-rain" onclick="toggleFlag('rain')">☔ 雨</button>
+        <button id="b-airport-sheet" onclick="toggleAirport()">✈️</button>
+      </span>
+      <button onclick="togglePad()">電卓/電話</button>
+    </div>
+    <div id="amt" class="amt">0</div>
+    <div id="keys" class="keys"></div>
+    <div class="grid2">
+      <button onclick="closeSheet()">取消</button>
+      <button class="ok" onclick="commitSheet()">確定</button>
+    </div>
+  </div>
+</div>
+
+<div id="bizBg" class="modal-bg" onclick="if(event.target===this)closeBiz()">
+  <div class="modal">
+    <div class="label">業務メモ</div>
+    <textarea id="bizText" rows="5"></textarea>
+    <button onclick="addOfficeLine()">+ 営業所有線</button>
+    <div class="grid2">
+      <button onclick="closeBiz()">閉じる</button>
+      <button class="ok" onclick="saveBiz()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="./js/storage.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
