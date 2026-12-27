@@ -23,6 +23,7 @@
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
     let stealthTimer = null;
+  let restTimer = null;
 
   function updateStealthOverlay() {
     const clockEl = $('stealthClock');
@@ -128,18 +129,41 @@ renderKinds();
     $('bizPreview').textContent = state.bizMemo.split('\n')[0] || 'タップして入力';
     closeBiz();
   }
+  function updateRestElapsed(){
+    const elapsed = $('restElapsed');
+    if (!elapsed || state.restStart === null) return;
+    const totalSeconds = Math.floor(Math.max(0, Date.now() - state.restStart) / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    elapsed.textContent = `${minutes}分${seconds}秒`;
+  }
   function toggleRest(){
-    if (!state.restStart){ state.restStart = Date.now(); $('b-rest').textContent = '休憩終了'; $('b-rest').classList.add('on'); return; }
-    const mins = Math.max(1, Math.round((Date.now() - state.restStart) / 60000));
+    if (state.restStart === null){
+      state.restStart = Date.now();
+      $('b-rest').textContent = '休憩終了';
+      $('b-rest').classList.add('on');
+      renderRest();
+      restTimer = setInterval(updateRestElapsed, 1000);
+      return;
+    }
+    const mins = Math.floor(Math.max(0, Date.now() - state.restStart) / 60000);
     state.breaks.unshift({ at: new Date().toTimeString().slice(0,5), mins });
     state.restStart = null; $('b-rest').textContent = '休憩開始'; $('b-rest').classList.remove('on');
+    clearInterval(restTimer);
+    restTimer = null;
     saveData();
     renderRest();
   }
   function renderRest(){
-    $('restList').innerHTML = state.breaks.map(r =>
+    const total = state.breaks.reduce((sum, r) => sum + (r.mins >= 11 ? r.mins : 0), 0);
+    const activeBreak = state.restStart !== null
+      ? `<div class="row"><span>休憩中（開始 ${new Date(state.restStart).toTimeString().slice(0,5)}）</span><strong id="restElapsed"></strong></div>`
+      : '';
+    const logs = state.breaks.map(r =>
       `<div class="row"><span>${r.at} 休憩</span><strong>${r.mins}分${r.mins>=11?' (対象)':''}</strong></div>`
     ).join('') || '<div class="row">記録なし</div>';
+    $('restList').innerHTML = `${activeBreak}<div class="row"><span>11分以上の休憩累計</span><strong>${total}分</strong></div>${logs}`;
+    updateRestElapsed();
   }
   function renderHist(){
     const rows = [
