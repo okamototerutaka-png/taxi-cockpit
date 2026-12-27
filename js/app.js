@@ -11,14 +11,46 @@
     tab: 'home', kind: '手上げ', onTrip: false, restStart: null,
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
-    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks
+    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks, shiftActive: false,
+  shiftStartAt: null,
+  shiftEndAt: null,
+  shiftLogs: [],
+
   };
   const $ = id => document.getElementById(id);
   const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
   const saveData = () => window.CockpitStorage.save(state);
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
-  function toggleStealth(){ state.stealth = !state.stealth; document.body.classList.toggle('stealth', state.stealth); $('b-stealth').classList.toggle('on', state.stealth); }
+    let stealthTimer = null;
+  let restTimer = null;
+
+  function updateStealthOverlay() {
+    const clockEl = $('stealthClock');
+    const badgeEl = $('stealthTripBadge');
+    if (!clockEl || !badgeEl) return;
+
+    clockEl.textContent = new Date().toTimeString().slice(0, 5);
+    badgeEl.hidden = !state.onTrip;
+  }
+
+  function toggleStealth(force) {
+    state.stealth = typeof force === 'boolean' ? force : !state.stealth;
+    const overlay = $('stealthOverlay');
+    const btn = $('b-stealth');
+
+    if (btn) btn.classList.toggle('on', state.stealth);
+    if (overlay) overlay.hidden = !state.stealth;
+
+    if (state.stealth) {
+      updateStealthOverlay();
+      stealthTimer = setInterval(updateStealthOverlay, 1000);
+    } else if (stealthTimer) {
+      clearInterval(stealthTimer);
+      stealthTimer = null;
+    }
+  }
+
   function toggleFlag(k){ state[k] = !state[k]; syncFlags(); }
   function toggleAirport(){ state.isAirport = !state.isAirport; syncFlags(); }
   function syncFlags(){
@@ -35,7 +67,7 @@
   }
   function renderKinds(){
     $('kindRow').innerHTML = KINDS.map(k =>
-      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds()">${k}</button>`
+      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds();syncTripBtn()">${k}</button>`
     ).join('');
   }
   function toggleTrip(){
@@ -48,13 +80,18 @@
     b.classList.toggle('ok', state.onTrip);
   }
   function openSheet(mode){
-    state.mode = mode; state.amt = '';
+    state.mode = mode; state.amt = '';state.sheetLocked = true;
     $('sheetTitle').textContent = mode === 'return_highway' ? '🛣️ 復路高速・料金' : `降車運賃（${state.kind}）`;
     $('sheetFlags').style.display = mode === 'return_highway' ? 'none' : 'flex';
     renderPad(); syncAmt(); syncFlags();
     $('sheetBg').classList.add('open');
   }
-  function closeSheet(){ $('sheetBg').classList.remove('open'); }
+  function closeSheet(force = false) {
+  if (!force && state.sheetLocked) return;
+  state.sheetLocked = false;
+  $('sheetBg').classList.remove('open');
+}
+
   function togglePad(){ state.pad = state.pad === 'calc' ? 'tel' : 'calc'; renderPad(); }
   function renderPad(){
     $('keys').innerHTML = PADS[state.pad].flat().map(k =>
@@ -74,10 +111,12 @@
     else {
       state.trips.unshift({ ...item, kind: state.kind, rain: state.rain, isAirport: state.isAirport });
       state.onTrip = false; state.rain = false; state.isAirport = false;
+state.kind = '手上げ';
+renderKinds();
       syncTripBtn();
     }
     saveData();
-    closeSheet();
+    closeSheet(true);
   }
   function openBiz(){ $('bizText').value = state.bizMemo; $('bizBg').classList.add('open'); }
   function closeBiz(){ $('bizBg').classList.remove('open'); }
@@ -90,18 +129,41 @@
     $('bizPreview').textContent = state.bizMemo.split('\n')[0] || 'タップして入力';
     closeBiz();
   }
+  function updateRestElapsed(){
+    const elapsed = $('restElapsed');
+    if (!elapsed || state.restStart === null) return;
+    const totalSeconds = Math.floor(Math.max(0, Date.now() - state.restStart) / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    elapsed.textContent = `${minutes}分${seconds}秒`;
+  }
   function toggleRest(){
-    if (!state.restStart){ state.restStart = Date.now(); $('b-rest').textContent = '休憩終了'; $('b-rest').classList.add('on'); return; }
-    const mins = Math.max(1, Math.round((Date.now() - state.restStart) / 60000));
+    if (state.restStart === null){
+      state.restStart = Date.now();
+      $('b-rest').textContent = '休憩終了';
+      $('b-rest').classList.add('on');
+      renderRest();
+      restTimer = setInterval(updateRestElapsed, 1000);
+      return;
+    }
+    const mins = Math.floor(Math.max(0, Date.now() - state.restStart) / 60000);
     state.breaks.unshift({ at: new Date().toTimeString().slice(0,5), mins });
     state.restStart = null; $('b-rest').textContent = '休憩開始'; $('b-rest').classList.remove('on');
+    clearInterval(restTimer);
+    restTimer = null;
     saveData();
     renderRest();
   }
   function renderRest(){
-    $('restList').innerHTML = state.breaks.map(r =>
+    const total = state.breaks.reduce((sum, r) => sum + (r.mins >= 11 ? r.mins : 0), 0);
+    const activeBreak = state.restStart !== null
+      ? `<div class="row"><span>休憩中（開始 ${new Date(state.restStart).toTimeString().slice(0,5)}）</span><strong id="restElapsed"></strong></div>`
+      : '';
+    const logs = state.breaks.map(r =>
       `<div class="row"><span>${r.at} 休憩</span><strong>${r.mins}分${r.mins>=11?' (対象)':''}</strong></div>`
     ).join('') || '<div class="row">記録なし</div>';
+    $('restList').innerHTML = `${activeBreak}<div class="row"><span>11分以上の休憩累計</span><strong>${total}分</strong></div>${logs}`;
+    updateRestElapsed();
   }
   function renderHist(){
     const rows = [
@@ -130,7 +192,47 @@
   Object.assign(window, {
     dismissKbd, toggleStealth, toggleFlag, toggleAirport, setTab, renderKinds,
     toggleTrip, openSheet, closeSheet, togglePad, pressKey, commitSheet,
-    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna
+    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna, startShift, endShift
   });
-  renderKinds(); syncTripBtn(); syncFlags();
+  function syncShift() {
+  const screen = $('startScreen');
+  const info = $('shiftInfo');
+  if (screen) screen.hidden = state.shiftActive;
+  if (info) {
+    info.textContent = state.shiftActive && state.shiftStartAt
+      ? `業務中（開始 ${state.shiftStartAt}）`
+      : '未開始';
+  }
+}
+
+function startShift() {
+  state.shiftActive = true;
+  state.shiftStartAt = new Date().toTimeString().slice(0, 5);
+  state.shiftEndAt = null;
+  state.trips = [];
+  state.returnHighways = [];
+  state.breaks = [];
+  syncShift();
+  if (typeof renderHist === 'function') renderHist();
+  if (typeof renderAna === 'function') renderAna();
+  if (typeof renderRest === 'function') renderRest();
+}
+
+function endShift() {
+  if (!state.shiftActive) return;
+  const endAt = new Date().toTimeString().slice(0, 5);
+  state.shiftLogs.unshift({
+    startAt: state.shiftStartAt,
+    endAt,
+    trips: [...state.trips],
+    returnHighways: [...state.returnHighways],
+    breaks: [...state.breaks]
+  });
+  state.shiftActive = false;
+  state.shiftEndAt = endAt;
+  syncShift();
+}
+
+syncShift();
+renderKinds(); syncTripBtn(); syncFlags();
 })();
