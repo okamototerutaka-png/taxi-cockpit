@@ -7,19 +7,33 @@
     tel: [['1','2','3'],['4','5','6'],['7','8','9'],['00','0','BS']]
   };
   const stored = window.CockpitStorage.load();
+  const savedState = JSON.parse(localStorage.getItem('taxi-cockpit') || '{}');
   const state = window.state = {
-    tab: 'home', kind: '手上げ', onTrip: false, restStart: null,
+    tab: 'home', kind: '手上げ', onTrip: false,
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
-    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks, shiftActive: false,
-  shiftStartAt: null,
-  shiftEndAt: null,
-  shiftLogs: [],
+    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks,
+    shiftActive: savedState.shiftActive === true,
+    shiftStartAt: savedState.shiftStartAt || null,
+    shiftEndAt: savedState.shiftEndAt || null,
+    shiftLogs: Array.isArray(savedState.shiftLogs) ? savedState.shiftLogs : [],
+    restStart: Number.isFinite(savedState.restStart) ? savedState.restStart : null,
 
   };
   const $ = id => document.getElementById(id);
   const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
-  const saveData = () => window.CockpitStorage.save(state);
+  const saveData = () => {
+    window.CockpitStorage.save(state);
+    const saved = JSON.parse(localStorage.getItem('taxi-cockpit'));
+    Object.assign(saved, {
+      shiftActive: state.shiftActive,
+      shiftStartAt: state.shiftStartAt,
+      shiftEndAt: state.shiftEndAt,
+      shiftLogs: state.shiftLogs,
+      restStart: state.restStart
+    });
+    localStorage.setItem('taxi-cockpit', JSON.stringify(saved));
+  };
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
     let stealthTimer = null;
@@ -144,6 +158,7 @@ renderKinds();
       $('b-rest').classList.add('on');
       renderRest();
       restTimer = setInterval(updateRestElapsed, 1000);
+      saveData();
       return;
     }
     const mins = Math.floor(Math.max(0, Date.now() - state.restStart) / 60000);
@@ -212,14 +227,34 @@ function startShift() {
   state.trips = [];
   state.returnHighways = [];
   state.breaks = [];
+  state.restStart = null;
+  state.onTrip = false;
+  if (restTimer) {
+    clearInterval(restTimer);
+    restTimer = null;
+  }
+  $('b-rest').textContent = '休憩開始';
+  $('b-rest').classList.remove('on');
   syncShift();
+  syncTripBtn();
   if (typeof renderHist === 'function') renderHist();
   if (typeof renderAna === 'function') renderAna();
   if (typeof renderRest === 'function') renderRest();
+  saveData();
 }
 
 function endShift() {
   if (!state.shiftActive) return;
+  if (state.restStart !== null) {
+    const mins = Math.floor(Math.max(0, Date.now() - state.restStart) / 60000);
+    state.breaks.unshift({ at: new Date().toTimeString().slice(0, 5), mins });
+    state.restStart = null;
+    if (restTimer) clearInterval(restTimer);
+    restTimer = null;
+    $('b-rest').textContent = '休憩開始';
+    $('b-rest').classList.remove('on');
+    renderRest();
+  }
   const endAt = new Date().toTimeString().slice(0, 5);
   state.shiftLogs.unshift({
     startAt: state.shiftStartAt,
@@ -231,8 +266,15 @@ function endShift() {
   state.shiftActive = false;
   state.shiftEndAt = endAt;
   syncShift();
+  saveData();
 }
 
 syncShift();
 renderKinds(); syncTripBtn(); syncFlags();
+if (state.restStart !== null) {
+  $('b-rest').textContent = '休憩終了';
+  $('b-rest').classList.add('on');
+  restTimer = setInterval(updateRestElapsed, 1000);
+}
+renderRest();
 })();
