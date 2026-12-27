@@ -66,7 +66,7 @@
   }
   function renderKinds(){
     $('kindRow').innerHTML = KINDS.map(k =>
-      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds()">${k}</button>`
+      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds();syncTripBtn()">${k}</button>`
     ).join('');
   }
   function toggleTrip(){
@@ -79,13 +79,18 @@
     b.classList.toggle('ok', state.onTrip);
   }
   function openSheet(mode){
-    state.mode = mode; state.amt = '';
+    state.mode = mode; state.amt = '';state.sheetLocked = true;
     $('sheetTitle').textContent = mode === 'return_highway' ? '🛣️ 復路高速・料金' : `降車運賃（${state.kind}）`;
     $('sheetFlags').style.display = mode === 'return_highway' ? 'none' : 'flex';
     renderPad(); syncAmt(); syncFlags();
     $('sheetBg').classList.add('open');
   }
-  function closeSheet(){ $('sheetBg').classList.remove('open'); }
+  function closeSheet(force = false) {
+  if (!force && state.sheetLocked) return;
+  state.sheetLocked = false;
+  $('sheetBg').classList.remove('open');
+}
+
   function togglePad(){ state.pad = state.pad === 'calc' ? 'tel' : 'calc'; renderPad(); }
   function renderPad(){
     $('keys').innerHTML = PADS[state.pad].flat().map(k =>
@@ -105,10 +110,12 @@
     else {
       state.trips.unshift({ ...item, kind: state.kind, rain: state.rain, isAirport: state.isAirport });
       state.onTrip = false; state.rain = false; state.isAirport = false;
+state.kind = '手上げ';
+renderKinds();
       syncTripBtn();
     }
     saveData();
-    closeSheet();
+    closeSheet(true);
   }
   function openBiz(){ $('bizText').value = state.bizMemo; $('bizBg').classList.add('open'); }
   function closeBiz(){ $('bizBg').classList.remove('open'); }
