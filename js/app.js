@@ -11,7 +11,11 @@
     tab: 'home', kind: '手上げ', onTrip: false, restStart: null,
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
-    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks
+    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaksː  shiftActive: false,
+  shiftStartAt: null,
+  shiftEndAt: null,
+  shiftLogs: [],
+
   };
   const $ = id => document.getElementById(id);
   const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
@@ -157,7 +161,47 @@
   Object.assign(window, {
     dismissKbd, toggleStealth, toggleFlag, toggleAirport, setTab, renderKinds,
     toggleTrip, openSheet, closeSheet, togglePad, pressKey, commitSheet,
-    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna
+    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna,startShift，endShift
   });
-  renderKinds(); syncTripBtn(); syncFlags();
+  function syncShift() {
+  const screen = $('startScreen');
+  const info = $('shiftInfo');
+  if (screen) screen.hidden = state.shiftActive;
+  if (info) {
+    info.textContent = state.shiftActive && state.shiftStartAt
+      ? `業務中（開始 ${state.shiftStartAt}）`
+      : '未開始';
+  }
+}
+
+function startShift() {
+  state.shiftActive = true;
+  state.shiftStartAt = new Date().toTimeString().slice(0, 5);
+  state.shiftEndAt = null;
+  state.trips = [];
+  state.returnHighways = [];
+  state.breaks = [];
+  syncShift();
+  if (typeof renderHist === 'function') renderHist();
+  if (typeof renderAna === 'function') renderAna();
+  if (typeof renderRest === 'function') renderRest();
+}
+
+function endShift() {
+  if (!state.shiftActive) return;
+  const endAt = new Date().toTimeString().slice(0, 5);
+  state.shiftLogs.unshift({
+    startAt: state.shiftStartAt,
+    endAt,
+    trips: [...state.trips],
+    returnHighways: [...state.returnHighways],
+    breaks: [...state.breaks]
+  });
+  state.shiftActive = false;
+  state.shiftEndAt = endAt;
+  syncShift();
+}
+
+syncShift();
+renderKinds(); syncTripBtn(); syncFlags();
 })();
