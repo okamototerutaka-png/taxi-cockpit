@@ -11,7 +11,7 @@
     tab: 'home', kind: '手上げ', onTrip: false, restStart: null,
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
-    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaksː  shiftActive: false,
+    trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks, shiftActive: false,
   shiftStartAt: null,
   shiftEndAt: null,
   shiftLogs: [],
@@ -168,7 +168,7 @@ renderKinds();
   Object.assign(window, {
     dismissKbd, toggleStealth, toggleFlag, toggleAirport, setTab, renderKinds,
     toggleTrip, openSheet, closeSheet, togglePad, pressKey, commitSheet,
-    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna,startShift，endShift
+    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna, startShift, endShift
   });
   function syncShift() {
   const screen = $('startScreen');
