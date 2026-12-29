@@ -205,10 +205,29 @@ renderKinds();
     `;
   }
 
+  function exportLocalData() {
+    const data = localStorage.getItem('taxi-cockpit');
+    if (data === null) {
+      alert('書き出すデータがありません。');
+      return;
+    }
+
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `taxi-cockpit-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   Object.assign(window, {
     dismissKbd, toggleStealth, toggleFlag, toggleAirport, setTab, renderKinds,
     toggleTrip, openSheet, closeSheet, togglePad, pressKey, commitSheet,
-    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna, startShift, endShift
+    openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna,
+    exportLocalData, startShift, endShift
   });
   function syncShift() {
   const screen = $('startScreen');
