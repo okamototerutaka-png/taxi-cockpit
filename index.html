@@ -60,6 +60,8 @@
       <div class="card">
         <div class="label">履歴（売上 / 復路高速 別枠）</div>
         <button onclick="exportLocalData()">JSONを書き出す</button>
+        <div id="exportStatus" role="status" aria-live="polite"></div>
+        <textarea id="exportText" rows="6" aria-label="書き出し用JSON" readonly hidden onfocus="this.select()"></textarea>
         <div id="histList"></div>
       </div>
     </section>
