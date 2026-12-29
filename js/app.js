@@ -205,11 +205,40 @@ renderKinds();
     `;
   }
 
-  function exportLocalData() {
+  async function exportLocalData() {
     const data = localStorage.getItem('taxi-cockpit');
+    const status = $('exportStatus');
+    const text = $('exportText');
+    text.hidden = true;
+    text.value = '';
+
     if (data === null) {
-      alert('書き出すデータがありません。');
+      status.textContent = '保存データはありません（0件）。';
       return;
+    }
+
+    let stored;
+    try {
+      stored = JSON.parse(data);
+    } catch {
+      text.value = data;
+      text.hidden = false;
+      text.select();
+      status.textContent = '保存データをJSONとして読み込めません。表示した内容を確認してください。';
+      return;
+    }
+
+    const recordCount = ['shifts', 'trips', 'breaks', 'rests', 'shiftLogs', 'returnHighways']
+      .reduce((count, key) => count + (Array.isArray(stored?.[key]) ? stored[key].length : 0), 0);
+    text.value = data;
+    text.hidden = false;
+    text.select();
+
+    let clipboardAttempt;
+    try {
+      clipboardAttempt = navigator.clipboard.writeText(data);
+    } catch (error) {
+      clipboardAttempt = Promise.reject(error);
     }
 
     const blob = new Blob([data], { type: 'application/json' });
@@ -221,6 +250,14 @@ renderKinds();
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    const emptyMessage = recordCount === 0 ? '保存データは0件です。' : '';
+    try {
+      await clipboardAttempt;
+      status.textContent = `${emptyMessage}JSONをクリップボードにコピーしました。下の欄から手動でもコピーできます。`;
+    } catch {
+      status.textContent = `${emptyMessage}クリップボードにコピーできませんでした。下の欄を選択して手動でコピーしてください。`;
+    }
   }
 
   Object.assign(window, {
