@@ -13,6 +13,7 @@
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
     trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks,
+    shifts: stored.shifts,
     shiftActive: savedState.shiftActive === true,
     shiftStartAt: savedState.shiftStartAt || null,
     shiftEndAt: savedState.shiftEndAt || null,
@@ -221,9 +222,21 @@ renderKinds();
 }
 
 function startShift() {
+  const shiftId = Date.now();
+  const startedAt = new Date().toTimeString().slice(0, 5);
   state.shiftActive = true;
-  state.shiftStartAt = new Date().toTimeString().slice(0, 5);
+  state.shiftStartAt = startedAt;
   state.shiftEndAt = null;
+  state.shifts = [
+    {
+      id: shiftId,
+      startedAt,
+      endedAt: null,
+      status: 'active',
+      reconciliationStatus: 'unchecked'
+    },
+    ...state.shifts
+  ];
   state.trips = [];
   state.returnHighways = [];
   state.breaks = [];
@@ -257,12 +270,22 @@ function endShift() {
   }
   const endAt = new Date().toTimeString().slice(0, 5);
   state.shiftLogs.unshift({
+    id: state.shifts.find(shift => shift.status === 'active')?.id ?? Date.now(),
+    startedAt: state.shiftStartAt,
+    endedAt: endAt,
+    status: 'closed',
+    reconciliationStatus: 'unchecked',
     startAt: state.shiftStartAt,
     endAt,
     trips: [...state.trips],
     returnHighways: [...state.returnHighways],
     breaks: [...state.breaks]
   });
+  state.shifts = state.shifts.map(shift =>
+    shift.status === 'active'
+      ? { ...shift, endedAt: endAt, status: 'closed' }
+      : shift
+  );
   state.shiftActive = false;
   state.shiftEndAt = endAt;
   syncShift();
