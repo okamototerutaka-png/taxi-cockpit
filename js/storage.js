@@ -34,6 +34,38 @@
     return value.map(normalizeShift).filter(Boolean);
   }
 
+  function normalizeTrip(trip, defaultShiftId) {
+    if (!trip || typeof trip !== 'object' || Array.isArray(trip)) return null;
+
+    const recordedAt = trip.recordedAt ?? trip.at ?? null;
+    const fare = trip.fare ?? trip.amount ?? 0;
+    const dispatchType = trip.dispatchType ?? trip.kind ?? null;
+    const isRain = trip.isRain ?? trip.rain ?? false;
+
+    return {
+      shiftId: trip.shiftId ?? defaultShiftId ?? null,
+      id: Object.prototype.hasOwnProperty.call(trip, 'id') ? trip.id : null,
+      type: 'fare',
+      recordedAt,
+      fare,
+      dispatchType,
+      isRain,
+      isAirport: trip.isAirport ?? false,
+      pickup: null,
+      dropoff: null,
+      at: recordedAt,
+      amount: fare,
+      kind: dispatchType,
+      rain: isRain
+    };
+  }
+
+  function normalizeTrips(value, shifts) {
+    if (!Array.isArray(value)) return [];
+    const activeShiftId = shifts.find(shift => shift.status === 'active')?.id ?? null;
+    return value.map(trip => normalizeTrip(trip, activeShiftId)).filter(Boolean);
+  }
+
   function emptyData() {
     return {
       version: VERSION,
@@ -60,31 +92,33 @@
       : Array.isArray(data.shiftLogs)
         ? data.shiftLogs
         : [];
+    const shifts = normalizeShifts(legacyShifts);
 
     return {
       version: VERSION,
-      trips: Array.isArray(data.trips) ? data.trips : [],
+      trips: normalizeTrips(data.trips, shifts),
       returnHighways: Array.isArray(data.returnHighways) ? data.returnHighways : [],
       breaks: Array.isArray(data.breaks)
         ? data.breaks
         : Array.isArray(data.rests)
           ? data.rests
           : [],
-      shifts: normalizeShifts(legacyShifts)
+      shifts
     };
   }
 
   function save(data) {
+    const shifts = normalizeShifts(data?.shifts);
     const value = {
       version: VERSION,
-      trips: Array.isArray(data?.trips) ? data.trips : [],
+      trips: normalizeTrips(data?.trips, shifts),
       returnHighways: Array.isArray(data?.returnHighways) ? data.returnHighways : [],
       breaks: Array.isArray(data?.breaks)
         ? data.breaks
         : Array.isArray(data?.rests)
           ? data.rests
           : [],
-      shifts: normalizeShifts(data?.shifts)
+      shifts
     };
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
