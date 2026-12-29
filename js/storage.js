@@ -66,6 +66,33 @@
     return value.map(trip => normalizeTrip(trip, activeShiftId)).filter(Boolean);
   }
 
+  function normalizeBreaks(value, shifts) {
+    if (!Array.isArray(value)) return [];
+    const activeShiftId = shifts.find(shift => shift.status === 'active')?.id
+      ?? shifts[0]?.id
+      ?? null;
+
+    return value
+      .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+      .map((item, index) => {
+        const parsedMinutes = Number(item.minutes ?? item.mins ?? 0);
+        const minutes = Number.isFinite(parsedMinutes) ? parsedMinutes : 0;
+        const endedAt = item.endedAt ?? item.endAt ?? item.at ?? null;
+        const shiftId = item.shiftId ?? activeShiftId;
+
+        return {
+          shiftId,
+          id: item.id ?? `${shiftId ?? 'unassigned'}-${index}`,
+          startedAt: item.startedAt ?? item.startAt ?? null,
+          endedAt,
+          minutes,
+          isTarget: minutes >= 11,
+          at: item.at ?? endedAt,
+          mins: minutes
+        };
+      });
+  }
+
   function emptyData() {
     return {
       version: VERSION,
@@ -98,11 +125,11 @@
       version: VERSION,
       trips: normalizeTrips(data.trips, shifts),
       returnHighways: Array.isArray(data.returnHighways) ? data.returnHighways : [],
-      breaks: Array.isArray(data.breaks)
+      breaks: normalizeBreaks(Array.isArray(data.breaks)
         ? data.breaks
         : Array.isArray(data.rests)
           ? data.rests
-          : [],
+          : [], shifts),
       shifts
     };
   }
@@ -113,11 +140,11 @@
       version: VERSION,
       trips: normalizeTrips(data?.trips, shifts),
       returnHighways: Array.isArray(data?.returnHighways) ? data.returnHighways : [],
-      breaks: Array.isArray(data?.breaks)
+      breaks: normalizeBreaks(Array.isArray(data?.breaks)
         ? data.breaks
         : Array.isArray(data?.rests)
           ? data.rests
-          : [],
+          : [], shifts),
       shifts
     };
 
