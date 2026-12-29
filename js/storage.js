@@ -93,13 +93,26 @@
       });
   }
 
+  function normalizeCockpitStates(value) {
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+      .map(item => ({
+        shiftId: item.shiftId ?? null,
+        currentMode: item.currentMode ?? null,
+        lastUpdatedAt: item.lastUpdatedAt ?? null,
+        note: typeof item.note === 'string' ? item.note : ''
+      }));
+  }
+
   function emptyData() {
     return {
       version: VERSION,
       trips: [],
       returnHighways: [],
       breaks: [],
-      shifts: []
+      shifts: [],
+      cockpitStates: []
     };
   }
 
@@ -130,12 +143,16 @@
         : Array.isArray(data.rests)
           ? data.rests
           : [], shifts),
-      shifts
+      shifts,
+      cockpitStates: normalizeCockpitStates(data.cockpitStates)
     };
   }
 
   function save(data) {
     const shifts = normalizeShifts(data?.shifts);
+    const cockpitStates = Object.prototype.hasOwnProperty.call(data ?? {}, 'cockpitStates')
+      ? normalizeCockpitStates(data.cockpitStates)
+      : load().cockpitStates;
     const value = {
       version: VERSION,
       trips: normalizeTrips(data?.trips, shifts),
@@ -145,7 +162,8 @@
         : Array.isArray(data?.rests)
           ? data.rests
           : [], shifts),
-      shifts
+      shifts,
+      cockpitStates
     };
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
@@ -161,10 +179,22 @@
     save(data);
   }
 
+  function loadCockpitStates() {
+    return load().cockpitStates;
+  }
+
+  function saveCockpitStates(states) {
+    const data = load();
+    data.cockpitStates = normalizeCockpitStates(states);
+    save(data);
+  }
+
   window.CockpitStorage = Object.freeze({
     load,
     save,
     loadShifts,
-    saveShifts
+    saveShifts,
+    loadCockpitStates,
+    saveCockpitStates
   });
 })();
