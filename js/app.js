@@ -7,33 +7,23 @@
     tel: [['1','2','3'],['4','5','6'],['7','8','9'],['00','0','BS']]
   };
   const stored = window.CockpitStorage.load();
-  const savedState = JSON.parse(localStorage.getItem('taxi-cockpit') || '{}');
   const state = window.state = {
     tab: 'home', kind: '手上げ', onTrip: false,
     trunk: false, note: false, stealth: false, rain: false, isAirport: false,
     pad: 'calc', mode: 'trip', amt: '', bizMemo: '',
     trips: stored.trips, returnHighways: stored.returnHighways, breaks: stored.breaks,
     shifts: stored.shifts,
-    shiftActive: savedState.shiftActive === true,
-    shiftStartAt: savedState.shiftStartAt || null,
-    shiftEndAt: savedState.shiftEndAt || null,
-    shiftLogs: Array.isArray(savedState.shiftLogs) ? savedState.shiftLogs : [],
-    restStart: Number.isFinite(savedState.restStart) ? savedState.restStart : null,
+    shiftActive: stored.shiftActive,
+    shiftStartAt: stored.shiftStartAt,
+    shiftEndAt: stored.shiftEndAt,
+    shiftLogs: stored.shiftLogs,
+    restStart: stored.restStart,
 
   };
   const $ = id => document.getElementById(id);
   const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
   const saveData = () => {
     window.CockpitStorage.save(state);
-    const saved = JSON.parse(localStorage.getItem('taxi-cockpit'));
-    Object.assign(saved, {
-      shiftActive: state.shiftActive,
-      shiftStartAt: state.shiftStartAt,
-      shiftEndAt: state.shiftEndAt,
-      shiftLogs: state.shiftLogs,
-      restStart: state.restStart
-    });
-    localStorage.setItem('taxi-cockpit', JSON.stringify(saved));
   };
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
@@ -288,6 +278,7 @@ function startShift() {
       id: shiftId,
       startedAt,
       endedAt: null,
+      endAt: null,
       status: 'active',
       reconciliationStatus: 'unchecked'
     },
@@ -325,8 +316,10 @@ function endShift() {
     renderRest();
   }
   const endAt = new Date().toTimeString().slice(0, 5);
-  state.shiftLogs.unshift({
-    id: state.shifts.find(shift => shift.status === 'active')?.id ?? Date.now(),
+  const activeShift = state.shifts.find(shift => shift.status === 'active') ?? null;
+  const shiftId = activeShift?.id ?? Date.now();
+  const closedShift = {
+    id: shiftId,
     startedAt: state.shiftStartAt,
     endedAt: endAt,
     status: 'closed',
@@ -336,10 +329,14 @@ function endShift() {
     trips: [...state.trips],
     returnHighways: [...state.returnHighways],
     breaks: [...state.breaks]
-  });
+  };
+  state.shiftLogs = [
+    closedShift,
+    ...state.shiftLogs.filter(log => log.id !== shiftId)
+  ];
   state.shifts = state.shifts.map(shift =>
     shift.status === 'active'
-      ? { ...shift, endedAt: endAt, status: 'closed' }
+      ? { ...shift, endedAt: endAt, endAt, status: 'closed' }
       : shift
   );
   state.shiftActive = false;
