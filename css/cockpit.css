@@ -106,6 +106,20 @@ textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-rad
   color: var(--mut, #8ea0b8);
 }
 
+.start-caution {
+  max-width: 280px;
+  width: 100%;
+  border: 1px solid #ef4444;
+  border-radius: 10px;
+  background: #451a1a;
+  color: #fecaca;
+  padding: 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
 .start-btn {
   width: 100%;
   max-width: 280px;

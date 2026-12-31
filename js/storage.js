@@ -11,6 +11,7 @@
 
     const startedAt = shift.startedAt ?? shift.startAt ?? null;
     const endedAt = shift.endedAt ?? shift.endAt ?? null;
+    const shiftDate = shift.shiftDate ?? shift.date ?? null;
     const status = SHIFT_STATUSES.includes(shift.status)
       ? shift.status
       : endedAt === null
@@ -26,7 +27,9 @@
       endedAt,
       endAt: endedAt,
       status,
-      reconciliationStatus
+      reconciliationStatus,
+      shiftDate,
+      date: shiftDate
     };
   }
 
@@ -130,6 +133,10 @@
       }));
   }
 
+  function normalizeDraftText(value) {
+    return typeof value === 'string' ? value : '';
+  }
+
   function emptyData() {
     return {
       version: VERSION,
@@ -141,6 +148,14 @@
       shiftActive: false,
       shiftStartAt: null,
       shiftEndAt: null,
+      shiftDate: null,
+      draftDate: null,
+      draftInitializedAt: null,
+      exportPending: false,
+      lastExportAt: null,
+      lastDataAt: null,
+      rideMemo: '',
+      bizMemo: '',
       restStart: null,
       cockpitStates: []
     };
@@ -202,6 +217,18 @@
       shiftActive,
       shiftStartAt: data.shiftStartAt ?? activeShift?.startedAt ?? null,
       shiftEndAt: data.shiftEndAt ?? latestClosedShift?.endedAt ?? null,
+      shiftDate: typeof data.shiftDate === 'string'
+        ? data.shiftDate
+        : activeShift?.shiftDate ?? null,
+      draftDate: typeof data.draftDate === 'string' ? data.draftDate : null,
+      draftInitializedAt: typeof data.draftInitializedAt === 'string'
+        ? data.draftInitializedAt
+        : null,
+      exportPending: data.exportPending === true,
+      lastExportAt: typeof data.lastExportAt === 'string' ? data.lastExportAt : null,
+      lastDataAt: typeof data.lastDataAt === 'string' ? data.lastDataAt : null,
+      rideMemo: normalizeDraftText(data.rideMemo),
+      bizMemo: normalizeDraftText(data.bizMemo),
       restStart: Number.isFinite(data.restStart) ? data.restStart : null,
       cockpitStates: normalizeCockpitStates(data.cockpitStates)
     };
@@ -227,6 +254,16 @@
       shiftActive: data?.shiftActive === true,
       shiftStartAt: data?.shiftStartAt ?? null,
       shiftEndAt: data?.shiftEndAt ?? null,
+      shiftDate: typeof data?.shiftDate === 'string' ? data.shiftDate : null,
+      draftDate: typeof data?.draftDate === 'string' ? data.draftDate : null,
+      draftInitializedAt: typeof data?.draftInitializedAt === 'string'
+        ? data.draftInitializedAt
+        : null,
+      exportPending: data?.exportPending === true,
+      lastExportAt: typeof data?.lastExportAt === 'string' ? data.lastExportAt : null,
+      lastDataAt: typeof data?.lastDataAt === 'string' ? data.lastDataAt : null,
+      rideMemo: normalizeDraftText(data?.rideMemo),
+      bizMemo: normalizeDraftText(data?.bizMemo),
       restStart: Number.isFinite(data?.restStart) ? data.restStart : null,
       cockpitStates
     };
