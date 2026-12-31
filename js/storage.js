@@ -24,6 +24,7 @@
       id: Object.prototype.hasOwnProperty.call(shift, 'id') ? shift.id : null,
       startedAt,
       endedAt,
+      endAt: endedAt,
       status,
       reconciliationStatus
     };
@@ -32,6 +33,30 @@
   function normalizeShifts(value) {
     if (!Array.isArray(value)) return [];
     return value.map(normalizeShift).filter(Boolean);
+  }
+
+  function normalizeShiftLogs(value) {
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+      .map(item => {
+        const shift = normalizeShift(item);
+        if (!shift) return null;
+        return {
+          ...item,
+          id: shift.id,
+          startedAt: shift.startedAt,
+          endedAt: shift.endedAt,
+          status: shift.status,
+          reconciliationStatus: shift.reconciliationStatus,
+          startAt: shift.startedAt,
+          endAt: shift.endedAt,
+          trips: Array.isArray(item.trips) ? item.trips : [],
+          returnHighways: Array.isArray(item.returnHighways) ? item.returnHighways : [],
+          breaks: Array.isArray(item.breaks) ? item.breaks : []
+        };
+      })
+      .filter(Boolean);
   }
 
   function normalizeTrip(trip, defaultShiftId) {
@@ -112,6 +137,11 @@
       returnHighways: [],
       breaks: [],
       shifts: [],
+      shiftLogs: [],
+      shiftActive: false,
+      shiftStartAt: null,
+      shiftEndAt: null,
+      restStart: null,
       cockpitStates: []
     };
   }
@@ -127,12 +157,36 @@
 
     if (!data || typeof data !== 'object' || Array.isArray(data)) return emptyData();
 
-    const legacyShifts = Array.isArray(data.shifts)
-      ? data.shifts
-      : Array.isArray(data.shiftLogs)
-        ? data.shiftLogs
-        : [];
-    const shifts = normalizeShifts(legacyShifts);
+    const existingShiftLogs = normalizeShiftLogs(data.shiftLogs);
+    const derivedShiftLogs = normalizeShiftLogs(
+      normalizeShifts(Array.isArray(data.shifts) ? data.shifts : [])
+        .filter(shift => shift.status === 'closed')
+    );
+    const shiftLogs = [
+      ...existingShiftLogs,
+      ...derivedShiftLogs.filter(derived =>
+        !existingShiftLogs.some(existing => existing.id === derived.id))
+    ];
+    const closedLogShifts = shiftLogs
+      .filter(shift => shift.status === 'closed')
+      .map(shift => normalizeShift(shift))
+      .filter(Boolean);
+    const shifts = normalizeShifts([
+      ...(Array.isArray(data.shifts) ? data.shifts : []),
+      ...closedLogShifts
+    ].filter((shift, index, all) => {
+      if (!shift || typeof shift !== 'object') return false;
+      const id = shift.id;
+      if (id === null || id === undefined) return true;
+      return all.findIndex(item => item && item.id === id) === index;
+    }));
+    const activeShift = shifts.find(shift => shift.status === 'active') ?? null;
+    const latestClosedShift = shifts.find(shift => shift.status === 'closed')
+      ?? closedLogShifts[0]
+      ?? null;
+    const shiftActive = typeof data.shiftActive === 'boolean'
+      ? data.shiftActive
+      : activeShift !== null;
 
     return {
       version: VERSION,
@@ -144,12 +198,18 @@
           ? data.rests
           : [], shifts),
       shifts,
+      shiftLogs,
+      shiftActive,
+      shiftStartAt: data.shiftStartAt ?? activeShift?.startedAt ?? null,
+      shiftEndAt: data.shiftEndAt ?? latestClosedShift?.endedAt ?? null,
+      restStart: Number.isFinite(data.restStart) ? data.restStart : null,
       cockpitStates: normalizeCockpitStates(data.cockpitStates)
     };
   }
 
   function save(data) {
     const shifts = normalizeShifts(data?.shifts);
+    const shiftLogs = normalizeShiftLogs(data?.shiftLogs);
     const cockpitStates = Object.prototype.hasOwnProperty.call(data ?? {}, 'cockpitStates')
       ? normalizeCockpitStates(data.cockpitStates)
       : load().cockpitStates;
@@ -163,6 +223,11 @@
           ? data.rests
           : [], shifts),
       shifts,
+      shiftLogs,
+      shiftActive: data?.shiftActive === true,
+      shiftStartAt: data?.shiftStartAt ?? null,
+      shiftEndAt: data?.shiftEndAt ?? null,
+      restStart: Number.isFinite(data?.restStart) ? data.restStart : null,
       cockpitStates
     };
 
