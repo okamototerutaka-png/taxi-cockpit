@@ -18,11 +18,23 @@
     shiftEndAt: stored.shiftEndAt,
     shiftLogs: stored.shiftLogs,
     restStart: stored.restStart,
+    shiftDate: stored.shiftDate,
+    draftDate: stored.draftDate,
+    draftInitializedAt: stored.draftInitializedAt,
+    exportPending: stored.exportPending,
+    lastExportAt: stored.lastExportAt,
+    lastDataAt: stored.lastDataAt,
+    rideMemo: stored.rideMemo,
+    bizMemo: stored.bizMemo,
 
   };
   const $ = id => document.getElementById(id);
   const yen = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
-  const saveData = () => {
+  const saveData = (markPending = true) => {
+    if (markPending) {
+      state.exportPending = true;
+      state.lastDataAt = new Date().toISOString();
+    }
     window.CockpitStorage.save(state);
   };
 
@@ -132,6 +144,7 @@ renderKinds();
   function saveBiz(){
     state.bizMemo = $('bizText').value.trim();
     $('bizPreview').textContent = state.bizMemo.split('\n')[0] || 'タップして入力';
+    saveData();
     closeBiz();
   }
   function updateRestElapsed(){
@@ -244,8 +257,14 @@ renderKinds();
     const emptyMessage = recordCount === 0 ? '保存データは0件です。' : '';
     try {
       await clipboardAttempt;
+      state.lastExportAt = new Date().toISOString();
+      state.exportPending = false;
+      saveData(false);
       status.textContent = `${emptyMessage}JSONをクリップボードにコピーしました。下の欄から手動でもコピーできます。`;
     } catch {
+      state.lastExportAt = new Date().toISOString();
+      state.exportPending = false;
+      saveData(false);
       status.textContent = `${emptyMessage}クリップボードにコピーできませんでした。下の欄を選択して手動でコピーしてください。`;
     }
   }
@@ -256,10 +275,108 @@ renderKinds();
     openBiz, closeBiz, addOfficeLine, saveBiz, toggleRest, renderRest, renderHist, renderAna,
     exportLocalData, startShift, endShift
   });
+
+  function localDateKey(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function ensureDayBoundary() {
+    const today = localDateKey();
+    const previousDate = state.shiftDate ?? state.draftDate;
+
+    if (!previousDate) {
+      state.shiftDate = today;
+      state.draftDate = today;
+      state.draftInitializedAt = new Date().toISOString();
+      saveData(false);
+      return false;
+    }
+
+    if (previousDate === today) {
+      if (!state.draftDate) state.draftDate = today;
+      if (!state.draftInitializedAt) state.draftInitializedAt = new Date().toISOString();
+      return false;
+    }
+
+    if (previousDate && previousDate !== today) {
+      if (state.shiftActive) {
+        const activeShift = state.shifts.find(shift => shift.status === 'active') ?? null;
+        const shiftId = activeShift?.id ?? (state.shiftStartAt ? Date.now() : null);
+        const closedShift = {
+          id: shiftId,
+          startedAt: state.shiftStartAt,
+          endedAt: '23:59',
+          status: 'closed',
+          reconciliationStatus: 'unchecked',
+          startAt: state.shiftStartAt,
+          endAt: '23:59',
+          shiftDate: previousDate,
+          date: previousDate,
+          trips: [...state.trips],
+          returnHighways: [...state.returnHighways],
+          breaks: [...state.breaks]
+        };
+        state.shiftLogs = [
+          closedShift,
+          ...state.shiftLogs.filter(log => log.id !== shiftId)
+        ];
+        state.shifts = state.shifts.map(shift =>
+          shift.status === 'active'
+            ? { ...shift, endedAt: '23:59', endAt: '23:59', status: 'closed' }
+            : shift
+        );
+      }
+
+      const hadDraftData = state.trips.length > 0
+        || state.returnHighways.length > 0
+        || state.breaks.length > 0
+        || state.restStart !== null
+        || state.rideMemo.trim() !== ''
+        || state.bizMemo.trim() !== '';
+      state.exportPending = state.exportPending || hadDraftData || state.shiftActive;
+    }
+
+    state.trips = [];
+    state.returnHighways = [];
+    state.breaks = [];
+    state.restStart = null;
+    state.onTrip = false;
+    state.rain = false;
+    state.isAirport = false;
+    state.kind = '手上げ';
+    state.rideMemo = '';
+    state.bizMemo = '';
+    state.shiftActive = false;
+    state.shiftStartAt = null;
+    state.shiftEndAt = null;
+    state.shiftDate = today;
+    state.draftDate = today;
+    state.draftInitializedAt = new Date().toISOString();
+    if (restTimer) {
+      clearInterval(restTimer);
+      restTimer = null;
+    }
+    saveData(false);
+    return true;
+  }
+
   function syncShift() {
   const screen = $('startScreen');
   const info = $('shiftInfo');
+  const caution = $('startCaution');
+    const status = $('startStatus');
+    const hasUnexported = state.exportPending
+      || (state.shiftLogs.length > 0 && state.lastExportAt === null);
   if (screen) screen.hidden = state.shiftActive;
+    if (caution) caution.hidden = !hasUnexported;
+    if (status) {
+      status.textContent = hasUnexported
+        ? '前回分の記録は端末内に保存されています'
+        : '業務を開始して1日の記録を始めます';
+    }
   if (info) {
     info.textContent = state.shiftActive && state.shiftStartAt
       ? `業務中（開始 ${state.shiftStartAt}）`
@@ -268,11 +385,17 @@ renderKinds();
 }
 
 function startShift() {
+  ensureDayBoundary();
   const shiftId = Date.now();
-  const startedAt = new Date().toTimeString().slice(0, 5);
+  const now = new Date();
+  const startedAt = now.toTimeString().slice(0, 5);
+  const today = localDateKey(now);
   state.shiftActive = true;
   state.shiftStartAt = startedAt;
   state.shiftEndAt = null;
+  state.shiftDate = today;
+  state.draftDate = today;
+  state.draftInitializedAt = now.toISOString();
   state.shifts = [
     {
       id: shiftId,
@@ -280,7 +403,9 @@ function startShift() {
       endedAt: null,
       endAt: null,
       status: 'active',
-      reconciliationStatus: 'unchecked'
+      reconciliationStatus: 'unchecked',
+      shiftDate: today,
+      date: today
     },
     ...state.shifts
   ];
@@ -289,6 +414,13 @@ function startShift() {
   state.breaks = [];
   state.restStart = null;
   state.onTrip = false;
+  state.rain = false;
+  state.isAirport = false;
+  state.kind = '手上げ';
+  state.rideMemo = '';
+  state.bizMemo = '';
+  if ($('rideMemo')) $('rideMemo').value = '';
+  if ($('bizPreview')) $('bizPreview').textContent = 'タップして入力';
   if (restTimer) {
     clearInterval(restTimer);
     restTimer = null;
@@ -326,6 +458,8 @@ function endShift() {
     reconciliationStatus: 'unchecked',
     startAt: state.shiftStartAt,
     endAt,
+    shiftDate: state.shiftDate,
+    date: state.shiftDate,
     trips: [...state.trips],
     returnHighways: [...state.returnHighways],
     breaks: [...state.breaks]
@@ -345,12 +479,40 @@ function endShift() {
   saveData();
 }
 
+ensureDayBoundary();
 syncShift();
 renderKinds(); syncTripBtn(); syncFlags();
+const rideMemo = $('rideMemo');
+if (rideMemo) {
+  rideMemo.value = state.rideMemo;
+  rideMemo.addEventListener('input', () => {
+    state.rideMemo = rideMemo.value;
+    saveData();
+  });
+}
+if ($('bizPreview')) {
+  $('bizPreview').textContent = state.bizMemo.split('\n')[0] || 'タップして入力';
+}
 if (state.restStart !== null) {
   $('b-rest').textContent = '休憩終了';
   $('b-rest').classList.add('on');
   restTimer = setInterval(updateRestElapsed, 1000);
 }
 renderRest();
+setInterval(() => {
+  ensureDayBoundary();
+  syncShift();
+  renderKinds();
+  syncTripBtn();
+  syncFlags();
+  renderRest();
+  renderHist();
+  renderAna();
+}, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    ensureDayBoundary();
+    syncShift();
+  }
+});
 })();
