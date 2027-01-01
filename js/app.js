@@ -170,6 +170,7 @@
     if (v === 'hist') renderHist();
     if (v === 'ana') renderAna();
     if (v === 'rest') renderRest();
+    syncShift();
     saveData(false);
   }
   function renderKinds(){
@@ -178,6 +179,7 @@
     ).join('');
   }
   function toggleTrip(){
+    if (!state.shiftActive) return;
     if (!state.onTrip){ state.onTrip = true; syncTripBtn(); saveData(false); return; }
     openSheet('trip');
   }
@@ -217,6 +219,7 @@
   }
   function syncAmt(){ $('amt').textContent = yen(state.amt || 0); }
   function commitSheet(){
+    if (state.mode !== 'return_highway' && !state.shiftActive) return;
     const amount = Number(state.amt || 0);
     const item = { id: Date.now(), at: new Date().toTimeString().slice(0,5), amount };
     if (state.mode === 'return_highway') state.returnHighways.unshift(item);
@@ -459,15 +462,30 @@ renderKinds();
     return true;
   }
 
-  function syncShift() {
+function getPreviousShiftEndAt() {
+  const previousShift = [
+    ...state.shifts,
+    ...state.shiftLogs
+  ].find(shift => shift.status === 'closed' && (shift.endedAt ?? shift.endAt));
+  return state.shiftEndAt ?? previousShift?.endedAt ?? previousShift?.endAt ?? null;
+}
+
+function syncShift() {
   const screen = $('startScreen');
   const info = $('shiftInfo');
   const caution = $('startCaution');
+  const lastEnd = $('startLastEnd');
     const status = $('startStatus');
     const hasUnexported = state.exportPending
       || (state.shiftLogs.length > 0 && state.lastExportAt === null);
-  if (screen) screen.hidden = state.shiftActive;
+  if (screen) screen.hidden = state.shiftActive || state.tab !== 'home';
     if (caution) caution.hidden = !hasUnexported;
+  if (lastEnd) {
+    const endedAt = getPreviousShiftEndAt();
+    lastEnd.textContent = endedAt
+      ? `前回の業務終了：${endedAt}`
+      : '前回の業務終了：記録なし';
+  }
     if (status) {
       status.textContent = hasUnexported
         ? '前回分の記録は端末内に保存されています'
@@ -571,8 +589,12 @@ function endShift() {
   );
   state.shiftActive = false;
   state.shiftEndAt = endAt;
-  syncShift();
+  state.onTrip = false;
+  state.sheetLocked = false;
+  $('sheetBg').classList.remove('open');
   saveData();
+  syncShift();
+  syncTripBtn();
 }
 
 restoreCockpitState();
