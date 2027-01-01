@@ -367,6 +367,78 @@ renderKinds();
     }
   }
 
+  function exportDayData() {
+    const raw = localStorage.getItem('taxi-cockpit');
+    const status = $('exportStatus');
+    if (raw === null) {
+      status.textContent = '保存データはありません（0件）。';
+      return;
+    }
+
+    let stored;
+    try {
+      stored = JSON.parse(raw);
+    } catch {
+      status.textContent = '保存データを読み込めないため、日別JSONを書き出せません。';
+      return;
+    }
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+      status.textContent = '保存データの形式を確認できないため、日別JSONを書き出せません。';
+      return;
+    }
+
+    const shifts = Array.isArray(stored.shifts) ? stored.shifts : [];
+    const shiftLogs = Array.isArray(stored.shiftLogs) ? stored.shiftLogs : [];
+    const getShiftDate = shift => shift.shiftDate ?? shift.date;
+    const candidates = [...shifts, ...shiftLogs]
+      .filter(shift => shift && typeof shift === 'object' && !Array.isArray(shift)
+        && shift.id !== null && shift.id !== undefined
+        && typeof getShiftDate(shift) === 'string' && getShiftDate(shift) !== '')
+      .map(shift => ({ shift, date: getShiftDate(shift) }));
+    const activeShift = candidates.find(({ shift }) => shift.status === 'active');
+    const selected = activeShift ?? candidates.sort((a, b) =>
+      b.date.localeCompare(a.date)
+      || String(b.shift.startedAt ?? b.shift.startAt ?? '')
+        .localeCompare(String(a.shift.startedAt ?? a.shift.startAt ?? ''))
+    )[0];
+
+    if (!selected) {
+      status.textContent = '対象シフトを特定できないため、日別JSONを書き出せません。';
+      return;
+    }
+
+    const matchesSelectedShift = shift =>
+      shift?.id === selected.shift.id && getShiftDate(shift) === selected.date;
+    const dayData = {
+      ...stored,
+      shifts: shifts.filter(matchesSelectedShift),
+      shiftLogs: shiftLogs.filter(matchesSelectedShift),
+      trips: Array.isArray(stored.trips)
+        ? stored.trips.filter(trip => trip?.shiftId === selected.shift.id)
+        : [],
+      breaks: Array.isArray(stored.breaks)
+        ? stored.breaks.filter(item => item?.shiftId === selected.shift.id)
+        : [],
+      returnHighways: Array.isArray(stored.returnHighways) ? stored.returnHighways : [],
+      shiftActive: selected.shift.status === 'active',
+      shiftStartAt: selected.shift.startedAt ?? selected.shift.startAt ?? null,
+      shiftEndAt: selected.shift.endedAt ?? selected.shift.endAt ?? null,
+      shiftDate: selected.date
+    };
+    const json = JSON.stringify(dayData, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `taxi-cockpit-day-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = `日別JSONを書き出しました（${selected.date}）。`;
+  }
+  window.exportDayData = exportDayData;
+
   Object.assign(window, {
     dismissKbd, toggleStealth, toggleFlag, toggleAirport, setTab, renderKinds,
     toggleTrip, openSheet, closeSheet, togglePad, pressKey, commitSheet,
