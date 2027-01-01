@@ -129,7 +129,11 @@
         shiftId: item.shiftId ?? null,
         currentMode: item.currentMode ?? null,
         lastUpdatedAt: item.lastUpdatedAt ?? null,
-        note: typeof item.note === 'string' ? item.note : ''
+        note: typeof item.note === 'string' ? item.note : '',
+        screenState: item.screenState && typeof item.screenState === 'object'
+          && !Array.isArray(item.screenState)
+          ? item.screenState
+          : null
       }));
   }
 

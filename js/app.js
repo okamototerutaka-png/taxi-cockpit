@@ -26,6 +26,7 @@
     lastDataAt: stored.lastDataAt,
     rideMemo: stored.rideMemo,
     bizMemo: stored.bizMemo,
+    cockpitStates: stored.cockpitStates,
 
   };
   const $ = id => document.getElementById(id);
@@ -35,8 +36,95 @@
       state.exportPending = true;
       state.lastDataAt = new Date().toISOString();
     }
+    saveCockpitState();
     window.CockpitStorage.save(state);
   };
+
+  function getActiveCockpitShiftId() {
+    const activeShift = state.shifts.find(shift => shift.status === 'active');
+    if (activeShift) return activeShift.id;
+    const closedShift = state.shifts.find(shift =>
+      shift.status === 'closed'
+      && shift.shiftDate === state.shiftDate
+      && (shift.endedAt === state.shiftEndAt || shift.endAt === state.shiftEndAt)
+    );
+    return closedShift?.id ?? null;
+  }
+
+  function saveCockpitState() {
+    const shiftId = getActiveCockpitShiftId();
+    const record = {
+      shiftId,
+      currentMode: state.tab,
+      lastUpdatedAt: new Date().toISOString(),
+      note: state.rideMemo,
+      screenState: {
+        tab: state.tab,
+        kind: state.kind,
+        onTrip: state.onTrip,
+        trunk: state.trunk,
+        noteFlag: state.note,
+        stealth: state.stealth,
+        rain: state.rain,
+        isAirport: state.isAirport,
+        pad: state.pad,
+        mode: state.mode,
+        sheetLocked: state.sheetLocked === true,
+        amt: state.amt,
+        rideMemo: state.rideMemo,
+        bizMemo: state.bizMemo,
+        restStart: state.restStart
+      }
+    };
+    const existingStates = Array.isArray(state.cockpitStates)
+      ? state.cockpitStates
+      : [];
+    state.cockpitStates = [
+      record,
+      ...existingStates.filter(item =>
+        item.shiftId !== shiftId
+      )
+    ];
+  }
+
+  function restoreCockpitState() {
+    const states = Array.isArray(state.cockpitStates) ? state.cockpitStates : [];
+    if (states.length === 0) return;
+    const shiftId = getActiveCockpitShiftId();
+    const record = states.find(item => item.shiftId !== null
+      && item.shiftId === shiftId)
+      ?? states.find(item => item.shiftId === null)
+      ?? states[0];
+    if (!record) return;
+
+    const screen = record.screenState;
+    if (screen && typeof screen === 'object') {
+      if (['home', 'rest', 'hist', 'ana'].includes(screen.tab)) state.tab = screen.tab;
+      if (KINDS.includes(screen.kind)) state.kind = screen.kind;
+      if (typeof screen.onTrip === 'boolean') state.onTrip = screen.onTrip;
+      if (typeof screen.trunk === 'boolean') state.trunk = screen.trunk;
+      if (typeof screen.noteFlag === 'boolean') state.note = screen.noteFlag;
+      if (typeof screen.stealth === 'boolean') state.stealth = screen.stealth;
+      if (typeof screen.rain === 'boolean') state.rain = screen.rain;
+      if (typeof screen.isAirport === 'boolean') state.isAirport = screen.isAirport;
+      if (['calc', 'tel'].includes(screen.pad)) state.pad = screen.pad;
+      if (['trip', 'return_highway'].includes(screen.mode)) state.mode = screen.mode;
+      if (typeof screen.amt === 'string') state.amt = screen.amt;
+      if (typeof screen.sheetLocked === 'boolean') state.sheetLocked = screen.sheetLocked;
+      if (typeof screen.rideMemo === 'string') state.rideMemo = screen.rideMemo;
+      if (typeof screen.bizMemo === 'string') state.bizMemo = screen.bizMemo;
+      if (typeof screen.restStart === 'number' || screen.restStart === null) {
+        state.restStart = screen.restStart;
+      }
+    } else {
+      if (['home', 'rest', 'hist', 'ana'].includes(record.currentMode)) {
+        state.tab = record.currentMode;
+      }
+    }
+    if (typeof record.note === 'string' && record.note !== '') {
+      state.rideMemo = record.note;
+    }
+  }
 
   function dismissKbd(){ if (document.activeElement?.blur) document.activeElement.blur(); }
     let stealthTimer = null;
@@ -66,10 +154,11 @@
       clearInterval(stealthTimer);
       stealthTimer = null;
     }
+    saveData(false);
   }
 
-  function toggleFlag(k){ state[k] = !state[k]; syncFlags(); }
-  function toggleAirport(){ state.isAirport = !state.isAirport; syncFlags(); }
+  function toggleFlag(k){ state[k] = !state[k]; syncFlags(); saveData(false); }
+  function toggleAirport(){ state.isAirport = !state.isAirport; syncFlags(); saveData(false); }
   function syncFlags(){
     for (const id of ['trunk','note','rain']) $(`b-${id}`)?.classList.toggle('on', state[id]);
     for (const id of ['b-airport-home','b-airport-sheet']) $(id)?.classList.toggle('on', state.isAirport);
@@ -81,14 +170,15 @@
     if (v === 'hist') renderHist();
     if (v === 'ana') renderAna();
     if (v === 'rest') renderRest();
+    saveData(false);
   }
   function renderKinds(){
     $('kindRow').innerHTML = KINDS.map(k =>
-      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds();syncTripBtn()">${k}</button>`
+      `<button class="${state.kind===k?'on':''}" onclick="state.kind='${k}';renderKinds();syncTripBtn();saveData(false)">${k}</button>`
     ).join('');
   }
   function toggleTrip(){
-    if (!state.onTrip){ state.onTrip = true; syncTripBtn(); return; }
+    if (!state.onTrip){ state.onTrip = true; syncTripBtn(); saveData(false); return; }
     openSheet('trip');
   }
   function syncTripBtn(){
@@ -96,20 +186,24 @@
     b.textContent = state.onTrip ? `降車（${state.kind}）` : `実車（${state.kind}）`;
     b.classList.toggle('ok', state.onTrip);
   }
-  function openSheet(mode){
-    state.mode = mode; state.amt = '';state.sheetLocked = true;
+  function openSheet(mode, preserveAmt = false){
+    state.mode = mode;
+    if (!preserveAmt) state.amt = '';
+    state.sheetLocked = true;
     $('sheetTitle').textContent = mode === 'return_highway' ? '🛣️ 復路高速・料金' : `降車運賃（${state.kind}）`;
     $('sheetFlags').style.display = mode === 'return_highway' ? 'none' : 'flex';
     renderPad(); syncAmt(); syncFlags();
     $('sheetBg').classList.add('open');
+    saveData(false);
   }
   function closeSheet(force = false) {
   if (!force && state.sheetLocked) return;
   state.sheetLocked = false;
   $('sheetBg').classList.remove('open');
+  saveData(false);
 }
 
-  function togglePad(){ state.pad = state.pad === 'calc' ? 'tel' : 'calc'; renderPad(); }
+  function togglePad(){ state.pad = state.pad === 'calc' ? 'tel' : 'calc'; renderPad(); saveData(false); }
   function renderPad(){
     $('keys').innerHTML = PADS[state.pad].flat().map(k =>
       `<button onclick="pressKey('${k}')">${k === 'BS' ? '⌫' : k}</button>`
@@ -119,6 +213,7 @@
     if (k === 'BS') state.amt = state.amt.slice(0, -1);
     else if (state.amt.length < 7) state.amt = (state.amt + k).replace(/^0+(?=\d)/, '');
     syncAmt();
+    saveData(false);
   }
   function syncAmt(){ $('amt').textContent = yen(state.amt || 0); }
   function commitSheet(){
@@ -328,6 +423,7 @@ renderKinds();
             ? { ...shift, endedAt: '23:59', endAt: '23:59', status: 'closed' }
             : shift
         );
+        state.shiftEndAt = '23:59';
       }
 
       const hadDraftData = state.trips.length > 0
@@ -479,9 +575,15 @@ function endShift() {
   saveData();
 }
 
+restoreCockpitState();
 ensureDayBoundary();
 syncShift();
+setTab(state.tab);
 renderKinds(); syncTripBtn(); syncFlags();
+toggleStealth(state.stealth);
+if (state.sheetLocked && ['trip', 'return_highway'].includes(state.mode)) {
+  openSheet(state.mode, true);
+}
 const rideMemo = $('rideMemo');
 if (rideMemo) {
   rideMemo.value = state.rideMemo;
@@ -513,6 +615,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     ensureDayBoundary();
     syncShift();
+  } else {
+    saveCockpitState();
+    window.CockpitStorage.save(state);
   }
+});
+window.addEventListener('pagehide', () => {
+  saveCockpitState();
+  window.CockpitStorage.save(state);
 });
 })();
